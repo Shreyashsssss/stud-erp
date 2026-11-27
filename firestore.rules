@@ -1,0 +1,446 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped HOD/Admin check using verified email token only (safe inside allow list — zero get()/exists() cost)
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'shreyashnannaware236@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Full Admin check (only used in single-document get/create/update/delete, never in allow list)
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidDepartment(dept) {
+      return dept in ['CSE', 'ECE', 'MECH', 'CIVIL', 'IT'];
+    }
+
+    function isValidRole(role) {
+      return role in ['STUDENT', 'MENTOR', 'HOD'];
+    }
+
+    function isValidStudentStatus(status) {
+      return status in ['ACTIVE', 'ON_LEAVE', 'PROBATION'];
+    }
+
+    function isValidRecordType(t) {
+      return t in ['CERTIFICATE', 'MARKSHEET', 'ID_CARD', 'TRANSCRIPT'];
+    }
+
+    function isValidVerificationStatus(s) {
+      return s in ['PENDING', 'VERIFIED', 'REJECTED'];
+    }
+
+    function isValidLeaveType(t) {
+      return t in ['CASUAL', 'MEDICAL', 'DUTY', 'EMERGENCY'];
+    }
+
+    function isValidDurationType(d) {
+      return d in ['FULL_DAY', 'HALF_DAY', 'MULTI_DAY'];
+    }
+
+    function isValidLeaveStatus(s) {
+      return s in ['PENDING_MENTOR', 'MENTOR_APPROVED', 'APPROVED', 'REJECTED'];
+    }
+
+    function isValidDecision(d) {
+      return d in ['PENDING', 'APPROVED', 'REJECTED'];
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+               'userId', 'fullName', 'email', 'role', 'department', 'rollNumber',
+               'semester', 'attendancePercent', 'cgpa', 'availableLeaves', 'usedLeaves',
+               'assignedMentorId', 'assignedMentorName', 'hodUid', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'fullName', 'email', 'role', 'department', 'rollNumber',
+               'semester', 'attendancePercent', 'cgpa', 'availableLeaves', 'usedLeaves',
+               'assignedMentorId', 'assignedMentorName', 'hodUid', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             isValidRole(data.role) &&
+             isValidDepartment(data.department) &&
+             data.rollNumber is string && data.rollNumber.size() <= 30 &&
+             data.semester is int && data.semester >= 0 && data.semester <= 12 &&
+             data.attendancePercent is number && data.attendancePercent >= 0 && data.attendancePercent <= 100 &&
+             data.cgpa is number && data.cgpa >= 0 && data.cgpa <= 10 &&
+             data.availableLeaves is int && data.availableLeaves >= 0 && data.availableLeaves <= 60 &&
+             data.usedLeaves is int && data.usedLeaves >= 0 && data.usedLeaves <= 60 &&
+             data.assignedMentorId is string && data.assignedMentorId.size() <= 128 &&
+             data.assignedMentorName is string && data.assignedMentorName.size() <= 80 &&
+             data.hodUid is string && data.hodUid.size() <= 128 &&
+             isValidStudentStatus(data.status) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAcademicRecord(data) {
+      return data.keys().hasAll([
+               'studentId', 'studentName', 'department', 'mentorId', 'hodUid',
+               'recordType', 'title', 'issuer', 'semesterOrYear', 'gradeOrScore',
+               'fileName', 'fileMimeType', 'fileSizeKb', 'verificationStatus',
+               'verifiedByName', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'studentId', 'studentName', 'department', 'mentorId', 'hodUid',
+               'recordType', 'title', 'issuer', 'semesterOrYear', 'gradeOrScore',
+               'fileName', 'fileMimeType', 'fileSizeKb', 'localFileUri', 'verificationStatus',
+               'verifiedByName', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
+             isValidDepartment(data.department) &&
+             data.mentorId is string && data.mentorId.size() <= 128 &&
+             data.hodUid is string && data.hodUid.size() <= 128 &&
+             isValidRecordType(data.recordType) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.issuer is string && data.issuer.size() >= 2 && data.issuer.size() <= 100 &&
+             data.semesterOrYear is string && data.semesterOrYear.size() >= 1 && data.semesterOrYear.size() <= 30 &&
+             data.gradeOrScore is string && data.gradeOrScore.size() <= 40 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 140 &&
+             data.fileMimeType is string && data.fileMimeType.size() <= 80 &&
+             data.fileSizeKb is int && data.fileSizeKb >= 0 && data.fileSizeKb <= 102400 &&
+             (!('localFileUri' in data) || (data.localFileUri is string && data.localFileUri.size() <= 500)) &&
+             isValidVerificationStatus(data.verificationStatus) &&
+             data.verifiedByName is string && data.verifiedByName.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeaveRequest(data) {
+      return data.keys().hasAll([
+               'studentId', 'studentName', 'studentEmail', 'rollNumber', 'department',
+               'mentorId', 'mentorName', 'hodUid', 'leaveType', 'durationType',
+               'startDate', 'endDate', 'totalDays', 'reason', 'attachmentName',
+               'status', 'mentorDecision', 'mentorRemark', 'mentorActionBy',
+               'hodDecision', 'hodRemark', 'hodActionBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'studentId', 'studentName', 'studentEmail', 'rollNumber', 'department',
+               'mentorId', 'mentorName', 'hodUid', 'leaveType', 'durationType',
+               'startDate', 'endDate', 'totalDays', 'reason', 'attachmentName',
+               'status', 'mentorDecision', 'mentorRemark', 'mentorActionBy',
+               'hodDecision', 'hodRemark', 'hodActionBy', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
+             data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 120 &&
+             data.rollNumber is string && data.rollNumber.size() <= 30 &&
+             isValidDepartment(data.department) &&
+             data.mentorId is string && data.mentorId.size() <= 128 &&
+             data.mentorName is string && data.mentorName.size() <= 80 &&
+             data.hodUid is string && data.hodUid.size() <= 128 &&
+             isValidLeaveType(data.leaveType) &&
+             isValidDurationType(data.durationType) &&
+             data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 30 &&
+             data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 30 &&
+             data.totalDays is int && data.totalDays >= 1 && data.totalDays <= 30 &&
+             data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 500 &&
+             data.attachmentName is string && data.attachmentName.size() <= 140 &&
+             isValidLeaveStatus(data.status) &&
+             isValidDecision(data.mentorDecision) &&
+             data.mentorRemark is string && data.mentorRemark.size() <= 300 &&
+             data.mentorActionBy is string && data.mentorActionBy.size() <= 80 &&
+             isValidDecision(data.hodDecision) &&
+             data.hodRemark is string && data.hodRemark.size() <= 300 &&
+             data.hodActionBy is string && data.hodActionBy.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMentorEntry(data) {
+      return data.keys().hasAll([
+               'mentorUid', 'displayName', 'email', 'department', 'employeeId', 'hodUid', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'mentorUid', 'displayName', 'email', 'department', 'employeeId', 'hodUid', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.mentorUid) &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             isValidDepartment(data.department) &&
+             data.employeeId is string && data.employeeId.size() >= 2 && data.employeeId.size() <= 30 &&
+             isValidId(data.hodUid) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminEntry(data) {
+      return data.keys().hasAll(['adminUid', 'email', 'department', 'createdAt']) &&
+             data.keys().hasOnly(['adminUid', 'email', 'department', 'createdAt']) &&
+             isValidId(data.adminUid) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             isValidDepartment(data.department) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['sender', 'text', 'modelName', 'createdAt']) &&
+             data.keys().hasOnly(['sender', 'text', 'modelName', 'createdAt']) &&
+             data.sender in ['USER', 'MODEL'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 8000 &&
+             data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 64 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      // PII isolation: Only self, assigned mentor, department HOD, or verified bootstrap admin
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        existing().assignedMentorId == request.auth.uid ||
+        existing().hodUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      // Zero get()/exists() in allow list: Client MUST filter by userId, assignedMentorId, or hodUid
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.assignedMentorId == request.auth.uid ||
+        resource.data.hodUid == request.auth.uid ||
+        isBootstrapAdmin()
+      );
+
+      // Self-registration strictly restricted to STUDENT role (no self-assigned privilege escalation)
+      // HOD Admins may register their own HOD profile or onboard department students/mentors
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == userId && (
+                         (request.auth.uid == userId &&
+                          incoming().role == 'STUDENT' &&
+                          incoming().status == 'ACTIVE' &&
+                          incoming().usedLeaves == 0 &&
+                          incoming().assignedMentorId == '' &&
+                          incoming().hodUid == '') ||
+                         isAdmin()
+                       );
+
+      // Action-based update with mandatory isValidUserProfile() wrapper and immutable identity/createdAt
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Student edits own basic profile fields (cannot escalate role or alter grades/leaves)
+                         (request.auth.uid == userId &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'rollNumber', 'semester', 'department', 'updatedAt'])) ||
+                         // Action 2: Assigned Mentor updates student academic metrics/status
+                         (existing().assignedMentorId == request.auth.uid &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['attendancePercent', 'cgpa', 'status', 'updatedAt'])) ||
+                         // Action 3: Department HOD manages assigned department student/mentor profile
+                         (existing().hodUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'fullName', 'role', 'department', 'rollNumber', 'semester',
+                            'attendancePercent', 'cgpa', 'availableLeaves', 'usedLeaves',
+                            'assignedMentorId', 'assignedMentorName', 'hodUid', 'status', 'updatedAt'
+                          ])) ||
+                         // Action 4: Verified HOD Admin override
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+
+      // --- Subcollection: /users/{userId}/chat_messages/{messageId} ---
+      match /chat_messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) && request.auth.uid == userId;
+        // User-scoped subcollection: enforce via path wildcard only (do not read existing() on list)
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() && isValidId(messageId) && request.auth.uid == userId && isValidChatMessage(incoming());
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(messageId) && request.auth.uid == userId;
+      }
+    }
+
+    // --- Collection: /academic_records/{recordId} ---
+    match /academic_records/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (
+        existing().studentId == request.auth.uid ||
+        existing().mentorId == request.auth.uid ||
+        existing().hodUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        resource.data.mentorId == request.auth.uid ||
+        resource.data.hodUid == request.auth.uid ||
+        isBootstrapAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       isValidAcademicRecord(incoming()) && (
+                         (incoming().studentId == request.auth.uid &&
+                          incoming().verificationStatus == 'PENDING' &&
+                          incoming().verifiedByName == '') ||
+                         isAdmin()
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       isValidAcademicRecord(incoming()) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Student edits pending record details
+                         (existing().studentId == request.auth.uid &&
+                          existing().verificationStatus == 'PENDING' &&
+                          incoming().verificationStatus == 'PENDING' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'issuer', 'semesterOrYear', 'gradeOrScore',
+                            'fileName', 'fileMimeType', 'fileSizeKb', 'localFileUri', 'updatedAt'
+                          ])) ||
+                         // Action 2: Assigned Mentor or Department HOD verifies or rejects a PENDING record (Terminal State Locking)
+                         ((existing().mentorId == request.auth.uid || existing().hodUid == request.auth.uid) &&
+                          existing().verificationStatus == 'PENDING' &&
+                          incoming().verificationStatus in ['VERIFIED', 'REJECTED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'verifiedByName', 'updatedAt'])) ||
+                         // Action 3: HOD Admin override
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(recordId) && (
+        (existing().studentId == request.auth.uid && existing().verificationStatus == 'PENDING') ||
+        isAdmin()
+      );
+    }
+
+    // --- Collection: /leave_requests/{leaveId} ---
+    match /leave_requests/{leaveId} {
+      allow get: if isSignedIn() && isValidId(leaveId) && (
+        existing().studentId == request.auth.uid ||
+        existing().mentorId == request.auth.uid ||
+        existing().hodUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid ||
+        resource.data.mentorId == request.auth.uid ||
+        resource.data.hodUid == request.auth.uid ||
+        isBootstrapAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(leaveId) &&
+                       isValidLeaveRequest(incoming()) &&
+                       incoming().status == 'PENDING_MENTOR' &&
+                       incoming().mentorDecision == 'PENDING' &&
+                       incoming().hodDecision == 'PENDING' &&
+                       incoming().mentorRemark == '' &&
+                       incoming().hodRemark == '' &&
+                       incoming().mentorActionBy == '' &&
+                       incoming().hodActionBy == '' && (
+                         incoming().studentId == request.auth.uid ||
+                         isAdmin()
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(leaveId) &&
+                       isValidLeaveRequest(incoming()) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Student edits leave details only while still PENDING_MENTOR
+                         (existing().studentId == request.auth.uid &&
+                          existing().status == 'PENDING_MENTOR' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'leaveType', 'durationType', 'startDate', 'endDate',
+                            'totalDays', 'reason', 'attachmentName', 'updatedAt'
+                          ])) ||
+                         // Action 2: Assigned Mentor reviews PENDING_MENTOR -> MENTOR_APPROVED or REJECTED (cannot jump to APPROVED)
+                         (existing().mentorId == request.auth.uid &&
+                          existing().status == 'PENDING_MENTOR' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'mentorDecision', 'mentorRemark', 'mentorActionBy', 'updatedAt'
+                          ]) &&
+                          ((incoming().mentorDecision == 'APPROVED' && incoming().status == 'MENTOR_APPROVED') ||
+                           (incoming().mentorDecision == 'REJECTED' && incoming().status == 'REJECTED'))) ||
+                         // Action 3: Department HOD gives final decision (APPROVED or REJECTED) while not in terminal state
+                         (existing().hodUid == request.auth.uid &&
+                          existing().status in ['PENDING_MENTOR', 'MENTOR_APPROVED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'hodDecision', 'hodRemark', 'hodActionBy', 'updatedAt'
+                          ]) &&
+                          ((incoming().hodDecision == 'APPROVED' && incoming().status == 'APPROVED') ||
+                           (incoming().hodDecision == 'REJECTED' && incoming().status == 'REJECTED'))) ||
+                         // Action 4: Verified HOD Admin override (allows terminal-state correction if needed)
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(leaveId) && (
+        (existing().studentId == request.auth.uid && existing().status == 'PENDING_MENTOR') ||
+        isAdmin()
+      );
+    }
+
+    // --- Collection: /mentors/{mentorUid} ---
+    match /mentors/{mentorUid} {
+      allow get: if isSignedIn() && isValidId(mentorUid) && (
+        request.auth.uid == mentorUid ||
+        existing().hodUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.mentorUid == request.auth.uid ||
+        resource.data.hodUid == request.auth.uid ||
+        isBootstrapAdmin()
+      );
+
+      allow create: if isSignedIn() && isValidId(mentorUid) && isValidMentorEntry(incoming()) &&
+                       incoming().mentorUid == mentorUid && isAdmin();
+
+      allow update: if isSignedIn() && isValidId(mentorUid) && isValidMentorEntry(incoming()) &&
+                       incoming().mentorUid == existing().mentorUid &&
+                       incoming().createdAt == existing().createdAt && isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(mentorUid) && isAdmin();
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrapAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create: if isBootstrapAdmin() && isValidId(adminUid) && isValidAdminEntry(incoming()) && incoming().adminUid == adminUid;
+      allow update: if isBootstrapAdmin() && isValidId(adminUid) && isValidAdminEntry(incoming()) &&
+                       incoming().adminUid == existing().adminUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isBootstrapAdmin() && isValidId(adminUid);
+    }
+  }
+}

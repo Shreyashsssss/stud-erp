@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Role-based CampusERP user profile for Students, Mentors, and HOD Admins with department scoping and academic stats.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID or managed roster ID matching the document ID." },
+        "fullName": { "type": "string", "description": "Full display name (2-80 chars)." },
+        "email": { "type": "string", "format": "email", "description": "Institutional or Google account email." },
+        "role": { "type": "string", "enum": ["STUDENT", "MENTOR", "HOD"], "description": "Access role enforced by backend rules." },
+        "department": { "type": "string", "enum": ["CSE", "ECE", "MECH", "CIVIL", "IT"], "description": "Academic department code." },
+        "rollNumber": { "type": "string", "description": "Student roll number or faculty employee code." },
+        "semester": { "type": "integer", "description": "Current semester (0 for faculty, 1-12 for students)." },
+        "attendancePercent": { "type": "number", "description": "Cumulative attendance percentage (0.0-100.0)." },
+        "cgpa": { "type": "number", "description": "Cumulative GPA (0.0-10.0)." },
+        "availableLeaves": { "type": "integer", "description": "Remaining leave balance for the semester (0-60)." },
+        "usedLeaves": { "type": "integer", "description": "Approved leave days consumed (0-60)." },
+        "assignedMentorId": { "type": "string", "description": "UID of the mentor assigned to this student." },
+        "assignedMentorName": { "type": "string", "description": "Display name of the assigned mentor." },
+        "hodUid": { "type": "string", "description": "UID of the department HOD for O(1) scoped queries." },
+        "status": { "type": "string", "enum": ["ACTIVE", "ON_LEAVE", "PROBATION"], "description": "Current student academic status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "fullName", "email", "role", "department", "rollNumber",
+        "semester", "attendancePercent", "cgpa", "availableLeaves", "usedLeaves",
+        "assignedMentorId", "assignedMentorName", "hodUid", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "AcademicRecord": {
+      "title": "AcademicRecord",
+      "description": "Student academic document metadata for certificates, mark sheets, transcripts, and ID cards.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "Owner student UID." },
+        "studentName": { "type": "string", "description": "Student full name." },
+        "department": { "type": "string", "enum": ["CSE", "ECE", "MECH", "CIVIL", "IT"] },
+        "mentorId": { "type": "string", "description": "Denormalized assigned mentor UID for scoped visibility." },
+        "hodUid": { "type": "string", "description": "Denormalized department HOD UID for scoped visibility." },
+        "recordType": { "type": "string", "enum": ["CERTIFICATE", "MARKSHEET", "ID_CARD", "TRANSCRIPT"] },
+        "title": { "type": "string", "description": "Document title (2-120 chars)." },
+        "issuer": { "type": "string", "description": "Issuing authority or examination body." },
+        "semesterOrYear": { "type": "string", "description": "Semester or academic year label." },
+        "gradeOrScore": { "type": "string", "description": "SGPA, percentage, or achievement badge." },
+        "fileName": { "type": "string", "description": "Attached file name." },
+        "fileMimeType": { "type": "string", "description": "MIME type (e.g., application/pdf, image/jpeg)." },
+        "fileSizeKb": { "type": "integer", "description": "File size in kilobytes." },
+        "localFileUri": { "type": "string", "description": "Optional document URI or external cloud link." },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "verifiedByName": { "type": "string", "description": "Name of Mentor or HOD who verified the document." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "studentId", "studentName", "department", "mentorId", "hodUid",
+        "recordType", "title", "issuer", "semesterOrYear", "gradeOrScore",
+        "fileName", "fileMimeType", "fileSizeKb", "verificationStatus",
+        "verifiedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Two-stage student leave application reviewed first by assigned Mentor and finally approved by department HOD.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "Applicant student UID." },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string", "format": "email" },
+        "rollNumber": { "type": "string" },
+        "department": { "type": "string", "enum": ["CSE", "ECE", "MECH", "CIVIL", "IT"] },
+        "mentorId": { "type": "string", "description": "Assigned mentor UID." },
+        "mentorName": { "type": "string" },
+        "hodUid": { "type": "string", "description": "Department HOD UID." },
+        "leaveType": { "type": "string", "enum": ["CASUAL", "MEDICAL", "DUTY", "EMERGENCY"] },
+        "durationType": { "type": "string", "enum": ["FULL_DAY", "HALF_DAY", "MULTI_DAY"] },
+        "startDate": { "type": "string", "description": "Start date label (YYYY-MM-DD)." },
+        "endDate": { "type": "string", "description": "End date label (YYYY-MM-DD)." },
+        "totalDays": { "type": "integer", "description": "Number of leave days (1-30)." },
+        "reason": { "type": "string", "description": "Detailed leave reason (5-500 chars)." },
+        "attachmentName": { "type": "string", "description": "Optional supporting document filename." },
+        "status": { "type": "string", "enum": ["PENDING_MENTOR", "MENTOR_APPROVED", "APPROVED", "REJECTED"] },
+        "mentorDecision": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "mentorRemark": { "type": "string" },
+        "mentorActionBy": { "type": "string" },
+        "hodDecision": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "hodRemark": { "type": "string" },
+        "hodActionBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "studentId", "studentName", "studentEmail", "rollNumber", "department",
+        "mentorId", "mentorName", "hodUid", "leaveType", "durationType",
+        "startDate", "endDate", "totalDays", "reason", "attachmentName",
+        "status", "mentorDecision", "mentorRemark", "mentorActionBy",
+        "hodDecision", "hodRemark", "hodActionBy", "createdAt", "updatedAt"
+      ]
+    },
+    "MentorDirectoryEntry": {
+      "title": "MentorDirectoryEntry",
+      "description": "Trusted registry of department mentors managed by HOD Admins.",
+      "type": "object",
+      "properties": {
+        "mentorUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "department": { "type": "string", "enum": ["CSE", "ECE", "MECH", "CIVIL", "IT"] },
+        "employeeId": { "type": "string" },
+        "hodUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mentorUid", "displayName", "email", "department", "employeeId", "hodUid", "createdAt", "updatedAt"]
+    },
+    "AdminEntry": {
+      "title": "AdminEntry",
+      "description": "Trusted registry of HOD Admin UIDs.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "department": { "type": "string", "enum": ["CSE", "ECE", "MECH", "CIVIL", "IT"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "email", "department", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persisted multi-turn Gemini AI assistant message scoped to an individual user.",
+      "type": "object",
+      "properties": {
+        "sender": { "type": "string", "enum": ["USER", "MODEL"] },
+        "text": { "type": "string", "description": "Message body (1-8000 chars)." },
+        "modelName": { "type": "string", "description": "Gemini model identifier used for generation." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["sender", "text", "modelName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles for Students, Mentors, and HODs with strict PII isolation and role scoping."
+    },
+    "/academic_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AcademicRecord" },
+      "description": "Student certificates, mark sheets, and academic credentials with Mentor/HOD verification workflow."
+    },
+    "/leave_requests/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Multi-stage leave applications progressing from Student -> Mentor -> HOD with terminal state locking."
+    },
+    "/mentors/{mentorUid}": {
+      "schema": { "$ref": "#/entities/MentorDirectoryEntry" },
+      "description": "Trusted Mentor roster scoped by HOD department."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminEntry" },
+      "description": "Trusted HOD Admin registry."
+    },
+    "/users/{userId}/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Per-user persistent Gemini AI chat conversation history."
+    }
+  }
+}

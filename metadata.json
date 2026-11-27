@@ -1,0 +1,6 @@
+{
+  "name": "CampusERP",
+  "description": "Role-based college ERP Android app with Student, Mentor, and HOD portals, academic records vault (certificates & mark sheets), multi-stage leave approval workflow, department analytics, and low-latency Gemini AI campus assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

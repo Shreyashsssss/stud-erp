@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">CampusERP</string>
+    <string name="tagline">Smart College ERP, Records Vault &amp; Leave Portal</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="nav_dashboard">Home</string>
+    <string name="nav_leave">Leave</string>
+    <string name="nav_records">Records</string>
+    <string name="nav_ai">AI Help</string>
+    <string name="nav_profile">Profile</string>
+    <string name="apply_leave">Apply Leave</string>
+    <string name="add_record">Add Record</string>
+    <string name="send_message">Send message</string>
+    <string name="polish_with_ai">Polish with AI</string>
+    <string name="approve">Approve</string>
+    <string name="reject">Reject</string>
+    <string name="done">Done</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="verify">Verify</string>
+</resources>
